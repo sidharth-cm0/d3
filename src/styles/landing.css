@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #000000;
+  --bg-secondary: #080808;
+  --surface-elevated: #101010;
+  --surface-hover: #161616;
+  --border-subtle: #242424;
+  --border-prominent: #383838;
+  --accent-primary: #ff5a1f;
+  --accent-secondary: #d93b13;
+  --accent-glow: rgba(255, 90, 31, 0.35);
+  --accent-glow-subtle: rgba(255, 90, 31, 0.12);
+  --text-primary: #f5f5f5;
+  --text-secondary: #929292;
+  --text-muted: #565656;
+
+  --font-headline: "Space Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-interface: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", monospace;
+}
+
+/* Base resets & typography */
+.landing-root {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-interface);
+  overflow-x: hidden;
+  position: relative;
+  min-height: 100vh;
+  selection-background-color: var(--accent-primary);
+  selection-color: #000000;
+}
+
+.landing-root ::selection {
+  background: var(--accent-primary);
+  color: #000000;
+}
+
+/* Typography classes */
+.font-headline {
+  font-family: var(--font-headline);
+}
+
+.font-interface {
+  font-family: var(--font-interface);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+/* Micro-label style */
+.tech-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.tech-label-accent {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+}
+
+/* Subtle cinematic noise overlay */
+.film-grain {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+
+/* Fine technical grid */
+.tech-grid-bg {
+  background-size: 40px 40px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+}
+
+/* Precision technical borders */
+.border-tech {
+  border: 1px solid var(--border-subtle);
+}
+
+.border-tech-accent {
+  border: 1px solid var(--accent-primary);
+}
+
+/* Glowing text and boxes */
+.glow-accent-text {
+  text-shadow: 0 0 20px rgba(255, 90, 31, 0.5), 0 0 40px rgba(255, 90, 31, 0.2);
+}
+
+.glow-accent-box {
+  box-shadow: 0 0 25px rgba(255, 90, 31, 0.25), inset 0 0 15px rgba(255, 90, 31, 0.1);
+}
+
+/* Minimal scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+::-webkit-scrollbar-thumb {
+  background: #242424;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ff5a1f;
+}
+

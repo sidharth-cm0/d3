@@ -1,3 +1,4 @@
+import { SCREENPLAY_OPENINGS } from "../d3/openings.ts"
 import { optionIndexAt } from "./dimension.ts"
 import type { Steering, TextSource } from "./text-stream.ts"
 
@@ -12,11 +13,17 @@ const SENTENCE_END_SHARE = 1 / 15
 const CHUNK_INTERVAL_MS = (WORDS_PER_CHUNK / WORDS_PER_SECOND) * 1000
 
 const DICTIONARY =
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.".split(
+  "MARA grips the attitude console. KAEL watches the telemetry gauge flicker. Emergency alarms echo through the corridor. The bulkhead shakes as orbital entry begins. Oxygen reserves drop past critical limits. She reaches for the manual thruster lever. He steps between her and the ignition sequence. ORION chimes with serene indifference. Protocol Seven cannot be overridden from flight deck. We have forty seconds before atmospheric breach.".split(
     " ",
   )
 
-export const simulatedSource: TextSource = { complete }
+export const simulatedSource: TextSource = {
+  expand(text: string) {
+    if (!text.trim()) return SCREENPLAY_OPENINGS[0]
+    return text
+  },
+  complete,
+}
 
 async function* complete(prefix: string, steering: Steering, signal: AbortSignal) {
   const steeredWords = steeredWordsOf(steering)

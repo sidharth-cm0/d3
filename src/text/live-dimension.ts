@@ -1,4 +1,4 @@
-import { storedApiKey, streamCompletion } from "../llm/cerebras.ts"
+import { isGroqCoolingDown, storedApiKey, streamCompletion } from "../llm/cerebras.ts"
 import type { Dimension, DimensionContext, DimensionSource } from "./dimension.ts"
 
 const MENU_SIZE = 5
@@ -45,29 +45,37 @@ mode: dialogue | action | description
 /** One call offers the menu: the free catalog axes that matter most here, with the story's characters as the options of `focus`. Axes the model leaves out or garbles are filled in from the catalog. */
 export const liveDimension: DimensionSource = async function* (context, signal) {
   const apiKey = storedApiKey()
-  if (!apiKey) throw new Error("save an API key first")
-
   const takenNames = context.taken.map(({ name }) => name.toLowerCase())
   const free = CATALOG.filter(({ name }) => !takenNames.includes(name))
   const generic = free.filter((axis) => axis.kind === "scale" || axis.options.length)
   const size = Math.min(MENU_SIZE, generic.length)
   if (!size) return
 
+  // Rate limit protection: fallback to catalog dimensions without network call
+  if (!apiKey || isGroqCoolingDown()) {
+    yield* generic.slice(0, size)
+    return
+  }
+
   const offered: string[] = []
-  const deltas = streamCompletion({
-    apiKey,
-    system: SYSTEM_PROMPT,
-    user: userMessageOf(context, free, size),
-    temperature: 0.3,
-    maxCompletionTokens: 1500,
-    signal,
-  })
-  for await (const line of linesOf(deltas)) {
-    const dimension = dimensionOf(line, free)
-    if (!dimension || offered.includes(dimension.name)) continue
-    offered.push(dimension.name)
-    yield dimension
-    if (offered.length === size) return
+  try {
+    const deltas = streamCompletion({
+      apiKey,
+      system: SYSTEM_PROMPT,
+      user: userMessageOf(context, free, size),
+      temperature: 0.3,
+      maxCompletionTokens: 120,
+      signal,
+    })
+    for await (const line of linesOf(deltas)) {
+      const dimension = dimensionOf(line, free)
+      if (!dimension || offered.includes(dimension.name)) continue
+      offered.push(dimension.name)
+      yield dimension
+      if (offered.length === size) return
+    }
+  } catch {
+    // Fallback on error / 429
   }
   yield* generic.filter(({ name }) => !offered.includes(name)).slice(0, size - offered.length)
 }

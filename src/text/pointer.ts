@@ -96,6 +96,15 @@ export function createPointer({ layer, targets, isDragging, zoneAt, caretAt, sel
 
   addEventListener("pointermove", (event) => {
     if (event.pointerType === "touch") return
+    const target = event.target as Element | null
+    const isOverCockpit = Boolean(
+      target?.closest("#cx-cockpit-view:not([hidden])") &&
+      !target?.closest("#cx-dashboard-view:not([hidden]), #cx-auth-page:not([hidden]), dialog")
+    )
+    if (!isOverCockpit) {
+      use(false)
+      return
+    }
     use(true)
     hand.x = event.clientX
     hand.y = event.clientY
@@ -111,6 +120,12 @@ export function createPointer({ layer, targets, isDragging, zoneAt, caretAt, sel
   addEventListener("pointerdown", (event) => {
     if (event.pointerType === "touch") return use(false)
     if (event.button !== 0) return
+    const target = event.target as Element | null
+    const isOverCockpit = Boolean(
+      target?.closest("#cx-cockpit-view:not([hidden])") &&
+      !target?.closest("#cx-dashboard-view:not([hidden]), #cx-auth-page:not([hidden]), dialog, .cx-modal")
+    )
+    if (!isOverCockpit) return
     isPressed = true
     schedule()
     if (!(event.target instanceof Element) || zoneAt(event.target, event.clientX, event.clientY) !== "ahead") return

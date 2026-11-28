@@ -12,10 +12,14 @@ import { onPressAndHold } from "./hold.ts"
 import { createKeywordRelevance } from "./keyword-relevance.ts"
 import { layoutLines } from "./layout.ts"
 import { createLeftRail } from "./left-rail.ts"
+import { liveScreenplayAttention } from "../d3/attention.ts"
+import { initDashboard } from "../d3/dashboard.ts"
+import { liveScreenplayDimension } from "../d3/dimensions.ts"
+import { liveScreenplaySource } from "../d3/live-source.ts"
+import { getActiveProject, saveCurrentProjectContent } from "../d3/projects.ts"
+import { openCastWorldLab, openScriptAdopter, setupD3Studio } from "../d3/ui-lab.ts"
+import { getActiveWorld } from "../d3/world.ts"
 import { circleOf } from "./links.ts"
-import { liveAttention } from "./live-attention.ts"
-import { liveSource } from "./live-completion.ts"
-import { liveDimension } from "./live-dimension.ts"
 import { liveInfluence } from "./live-influence.ts"
 import { bindModeToggle } from "./live-mode.ts"
 import { liveRealization } from "./live-realization.ts"
@@ -57,6 +61,13 @@ const statusElement = $("#status")
 const soundToggle = $<HTMLButtonElement>("#sound-toggle")
 const modeToggle = $<HTMLButtonElement>("#mode-toggle")
 const extraLink = $<HTMLAnchorElement>("#extra-link")
+const cockpitWriteBtn = document.getElementById("cockpit-write-btn")
+const cockpitAddCharBtn = document.getElementById("cockpit-add-char-btn")
+const cockpitSaveIndicator = document.getElementById("cockpit-save-indicator")
+const writeBeatDialog = document.getElementById("cx-write-beat-dialog") as HTMLDialogElement
+const writeBeatInput = document.getElementById("cx-write-beat-input") as HTMLTextAreaElement
+const writeCastChips = document.getElementById("cx-write-cast-chips")
+const writeBeatApply = document.getElementById("cx-write-beat-apply")
 const railElement = $("#rail")
 const style = getComputedStyle(element)
 await document.fonts.load(style.font)
@@ -64,13 +75,14 @@ await document.fonts.load(style.font)
 const measure = document.createElement("canvas").getContext("2d")!
 measure.font = style.font
 
-const isLive = new URLSearchParams(location.search).get("live") === "true"
-const stream = createTextStream(isLive ? liveSource : simulatedSource, render)
+const urlParams = new URLSearchParams(location.search)
+const isLive = urlParams.get("live") === "false" || urlParams.get("sim") === "true" ? false : true
+const stream = createTextStream(isLive ? liveScreenplaySource : simulatedSource, render)
 const rail = createLeftRail(railElement)
 const connections = createConnections({ source: isLive ? liveInfluence : simulatedInfluence, onChange: refreshRail })
 const relevance = createKeywordRelevance(isLive ? liveRelevance : simulatedRelevance, refreshRail)
 const attention = createAttentionKnobs({
-  source: isLive ? liveAttention : simulatedAttention,
+  source: isLive ? liveScreenplayAttention : simulatedAttention,
   textElement: element,
   knob: handle,
   linkPath: $<SVGPathElement>("#attention-links"),
@@ -89,7 +101,7 @@ const futureKnobs = createFutureKnobs({
   linkPath: $<SVGPathElement>("#future-links"),
   tunedLinkPath: $<SVGPathElement>("#future-tuned-link"),
   hud: $<SVGGElement>("#future-hud"),
-  source: isLive ? liveDimension : simulatedDimension,
+  source: isLive ? liveScreenplayDimension : simulatedDimension,
   realization: isLive ? liveRealization : simulatedRealization,
   textElement: element,
   context: () => ({ text: shownText, leads: attention.leads() }),
@@ -119,7 +131,203 @@ let didHold = false
 /** The previous drag point, for how fast the knob moves. */
 let lastDrag: { point: Point; at: number } | undefined
 
+let autoSaveTimer: number | undefined
+function scheduleAutoSave() {
+  clearTimeout(autoSaveTimer)
+  autoSaveTimer = setTimeout(() => {
+    if (stream.text) {
+      saveCurrentProjectContent(stream.text, getActiveWorld())
+      const saveInd = document.getElementById("cockpit-save-indicator")
+      if (saveInd) {
+        saveInd.textContent = "Saved"
+        saveInd.style.color = "#10b981"
+        setTimeout(() => {
+          if (saveInd) saveInd.textContent = ""
+        }, 1500)
+      }
+    }
+  }, 1000)
+}
+
 bindModeToggle(modeToggle, $<HTMLDialogElement>("#live-keys"), isLive)
+
+const dashboardCtrl = initDashboard({
+  onOpenProject: (project) => {
+    stream.load(project.scriptText, true)
+    invalidateFuture()
+    futureKnobs.clear()
+    requestAnimationFrame(() => {
+      render()
+      const wordTotal = countWords(project.scriptText)
+      const endCaret = caretAfterWords(wordTotal)
+      if (endCaret) {
+        moveTo(pointAt(endCaret, metricsOf()))
+      }
+      element.focus()
+    })
+  },
+  onWorldChanged: () => {
+    invalidateFuture()
+    futureKnobs.clear()
+  },
+  onOpenCastWorld: () => {
+    openCastWorldLab("edit")
+  },
+  onCreateWithCastWorld: () => {
+    openCastWorldLab("new_project")
+  },
+  onCreateWithAdopt: () => {
+    openScriptAdopter("new_project")
+  },
+})
+
+// Cockpit Topbar Actions
+cockpitAddCharBtn?.addEventListener("click", () => {
+  openCastWorldLab("edit", true)
+})
+
+function openWriteBeatModal() {
+  if (!writeBeatDialog) return
+  writeBeatInput.value = ""
+
+  // Populate Character Cue Chips
+  if (writeCastChips) {
+    writeCastChips.innerHTML = ""
+    const world = getActiveWorld()
+    const chars = Object.values(world.characters ?? {})
+    if (chars.length === 0) {
+      writeCastChips.innerHTML = `<span style="font-size:11px;color:#6b7280;">No characters defined. Click + Character to add one.</span>`
+    } else {
+      for (const char of chars) {
+        const chip = document.createElement("button")
+        chip.type = "button"
+        chip.className = "cx-cast-chip"
+        chip.textContent = char.name.toUpperCase()
+        chip.addEventListener("click", () => {
+          const cue = `\n\n${char.name.toUpperCase()}\n`
+          writeBeatInput.value += cue
+          writeBeatInput.focus()
+        })
+        writeCastChips.appendChild(chip)
+      }
+    }
+  }
+
+  writeBeatDialog.showModal()
+  writeBeatInput.focus()
+}
+
+cockpitWriteBtn?.addEventListener("click", openWriteBeatModal)
+
+// Quick format pills in Write Beat modal
+writeBeatDialog?.querySelectorAll<HTMLButtonElement>(".cx-format-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    const type = pill.dataset.insert
+    let textToInsert = ""
+    if (type === "[ACTION]") textToInsert = "\n\nAction description goes here.\n\n"
+    else if (type === "[PAREN]") textToInsert = "\n(parenthetical note)\n"
+    else if (type === "[SLUG]") textToInsert = "\n\nINT. LOCATION - NIGHT\n\n"
+    else if (type === "[TRANS]") textToInsert = "\n\nCUT TO:\n\n"
+    writeBeatInput.value += textToInsert
+    writeBeatInput.focus()
+  })
+})
+
+// Apply Beat to Screenplay
+writeBeatApply?.addEventListener("click", () => {
+  const beat = writeBeatInput.value.trim()
+  if (!beat) {
+    writeBeatDialog.close()
+    return
+  }
+
+  const placementRadio = writeBeatDialog.querySelector<HTMLInputElement>('input[name="cx-write-placement"]:checked')
+  const placement = placementRadio?.value || "cursor"
+
+  let updatedScript = ""
+  let targetWordPosition = 0
+
+  if (placement === "cursor") {
+    const totalWords = countWords(stream.text)
+    const currentShown = Math.min(shownCount ?? totalWords, totalWords)
+    const prefix = firstWords(stream.text, currentShown).trimEnd()
+    const remainder = stream.text.slice(prefix.length).trimStart()
+    updatedScript = `${prefix}\n\n${beat}\n\n${remainder}`.trim()
+    targetWordPosition = currentShown + countWords(beat)
+  } else {
+    updatedScript = `${stream.text.trimEnd()}\n\n${beat}\n`.trim()
+    targetWordPosition = countWords(updatedScript)
+  }
+
+  stream.load(updatedScript, true)
+  saveCurrentProjectContent(updatedScript, getActiveWorld())
+  invalidateFuture()
+  futureKnobs.clear()
+
+  writeBeatDialog.close()
+
+  if (cockpitSaveIndicator) {
+    cockpitSaveIndicator.textContent = "Beat inserted & saved"
+    setTimeout(() => {
+      if (cockpitSaveIndicator.textContent === "Beat inserted & saved") {
+        cockpitSaveIndicator.textContent = ""
+      }
+    }, 2500)
+  }
+
+  requestAnimationFrame(() => {
+    render()
+    const endCaret = caretAfterWords(targetWordPosition)
+    if (endCaret) {
+      moveTo(pointAt(endCaret, metricsOf()))
+    }
+  })
+})
+
+// Keyboard shortcut: 'w' or 'W' opens Write Beat modal when in cockpit
+window.addEventListener("keydown", (e) => {
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement ||
+    (e.target as HTMLElement)?.isContentEditable ||
+    document.querySelector("dialog[open]")
+  ) {
+    return
+  }
+  const cockpit = document.getElementById("cx-cockpit-view")
+  if (!cockpit || cockpit.hasAttribute("hidden")) return
+
+  if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault()
+    openWriteBeatModal()
+  }
+})
+setupD3Studio(
+  () => {
+    invalidateFuture()
+    futureKnobs.clear()
+  },
+  (scriptText: string) => {
+    stream.load(scriptText, true)
+    saveCurrentProjectContent(scriptText, getActiveWorld())
+    invalidateFuture()
+    futureKnobs.clear()
+    const wordTotal = countWords(scriptText)
+    const endCaret = caretAfterWords(wordTotal)
+    if (endCaret) {
+      moveTo(pointAt(endCaret, metricsOf()))
+    }
+  },
+  (newProject) => {
+    dashboardCtrl.showCockpit(newProject)
+  },
+)
+
+// Load active project on startup if available
+const initialProject = getActiveProject()
+if (initialProject?.scriptText && !stream.text) {
+  stream.load(initialProject.scriptText, true)
+}
 startSound()
 showSoundToggle()
 soundToggle.addEventListener("click", () => {
@@ -236,6 +444,7 @@ function render() {
   attention.update(text)
   futureKnobs.follow(story)
   report()
+  scheduleAutoSave()
 }
 
 /** The text after the knob was steered by the previous boxes and future knobs, so it is regenerated once they settle. */
@@ -338,7 +547,7 @@ function pointerTargets(): PointerTarget[] {
   const leads = attention.leads()
   return [
     { rects: [handle.getBoundingClientRect()], pad: 5, wake: handle, label: () => `<b>${shownCount ?? 0}</b> words` },
-    ...[...document.querySelectorAll<HTMLElement>(".future")].map((knob) => ({ rects: [knob.getBoundingClientRect()], pad: 5 })),
+    ...Array.from(document.querySelectorAll<HTMLElement>(".future")).map((knob) => ({ rects: [knob.getBoundingClientRect()], pad: 5 })),
     ...attention.spans().map(({ phrase }, i) => ({
       rects: clientRectsOf(phrase),
       pad: 3,
@@ -358,7 +567,7 @@ function clientRectsOf({ start, end }: Span) {
   const range = document.createRange()
   range.setStart(...domPointAt(element, start))
   range.setEnd(...domPointAt(element, end))
-  return [...range.getClientRects()].filter(({ width }) => width > 0)
+  return Array.from(range.getClientRects()).filter(({ width }) => width > 0)
 }
 
 /**
@@ -366,9 +575,12 @@ function clientRectsOf({ start, end }: Span) {
  * so the page there is where a press steers; before it, the shown text selects, except an attention box, which drags.
  */
 function zoneAt(target: Element, x: number, y: number): Zone {
+  if (target.closest("#cx-dashboard-view, #cx-auth-page, dialog, .cx-modal") || !target.closest("#cx-cockpit-view:not([hidden])")) {
+    return "other"
+  }
   const point = { x: x + scrollX, y: y + scrollY }
   if (attention.isDragging()) return "box"
-  if (target.closest(".knob, button, a, #tray, dialog")) return "other"
+  if (target.closest(".knob, button, a, #tray, dialog, header")) return "other"
   if (isAhead(caretAt(point, metricsOf()), caret)) return "ahead"
   if (!target.closest("#text")) return "other"
   return attention.isOverBox(point) ? "box" : "text"

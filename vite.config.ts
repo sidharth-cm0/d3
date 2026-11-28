@@ -1,10 +1,14 @@
 import { readdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { defineConfig } from "vite"
+import react from "@vitejs/plugin-react"
+import tailwindcss from "@tailwindcss/vite"
 
 export default defineConfig({
-  base: "/spaceship/",
+  plugins: [react(), tailwindcss()],
+  base: "./",
   build: {
+    chunkSizeWarningLimit: 1600,
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, "index.html"),

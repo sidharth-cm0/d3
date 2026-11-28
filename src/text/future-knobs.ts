@@ -172,10 +172,31 @@ export function createFutureKnobs({
     const menu = preloaded?.key === key ? preloaded : fetchMenu(key)
     preloaded = undefined
 
-    const element = template.content.firstElementChild!.cloneNode(true) as HTMLElement
+    const tplElement = template.content?.firstElementChild || template.firstElementChild
+    let element: HTMLElement
+    if (tplElement) {
+      element = tplElement.cloneNode(true) as HTMLElement
+    } else {
+      const btn = document.createElement("button")
+      btn.className = "knob future"
+      btn.type = "button"
+      btn.setAttribute("aria-label", "future knob, …, double click to delete")
+      const span = document.createElement("span")
+      span.textContent = "…"
+      btn.appendChild(span)
+      element = btn
+    }
+
+    let label = element.querySelector("span")
+    if (!label) {
+      label = document.createElement("span")
+      label.textContent = "…"
+      element.appendChild(label)
+    }
+
     const knob: FutureKnob = {
       element,
-      label: element.querySelector("span")!,
+      label,
       point,
       place: { swing: 0, distance: 0 },
       progress: 0,

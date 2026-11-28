@@ -1,4 +1,4 @@
-import { storedApiKey, streamCompletion } from "../llm/cerebras.ts"
+import { isGroqCoolingDown, storedApiKey, streamCompletion } from "../llm/cerebras.ts"
 import type { AttentionBox, AttentionSource } from "./attention.ts"
 import { wordSpans } from "./segments.ts"
 
@@ -22,18 +22,31 @@ She lay [still] and
 
 export const liveAttention: AttentionSource = async function* (text, signal) {
   const apiKey = storedApiKey()
-  if (!apiKey) throw new Error("save an API key first")
+  if (!apiKey || isGroqCoolingDown()) return
 
   const textWords = wordsOf(text)
+  const recentSlice = textWords.slice(-150).join(" ")
   const yielded = new Set<number>()
-  const deltas = streamCompletion({ apiKey, system: SYSTEM_PROMPT, user: text, temperature: 0.3, maxCompletionTokens: 1000, signal })
 
-  for await (const line of linesOf(deltas)) {
-    const box = boxFromLine(line, textWords)
-    if (!box || yielded.has(box.keyword)) continue
-    yielded.add(box.keyword)
-    yield box
-    if (yielded.size >= MAX_BOXES) return
+  try {
+    const deltas = streamCompletion({
+      apiKey,
+      system: SYSTEM_PROMPT,
+      user: recentSlice,
+      temperature: 0.3,
+      maxCompletionTokens: 80,
+      signal,
+    })
+
+    for await (const line of linesOf(deltas)) {
+      const box = boxFromLine(line, textWords)
+      if (!box || yielded.has(box.keyword)) continue
+      yielded.add(box.keyword)
+      yield box
+      if (yielded.size >= MAX_BOXES) return
+    }
+  } catch {
+    return
   }
 }
 

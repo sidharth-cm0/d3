@@ -228,7 +228,7 @@ export function createAttentionKnobs({ source, textElement, knob, linkPath, acti
   function boxAt({ x, y }: Point) {
     if (!words.length) return -1
     return boxes.findLastIndex((box) =>
-      [...rangeOf(...spanOf(box, words.length)).getClientRects()].some((rect) => {
+      Array.from(rangeOf(...spanOf(box, words.length)).getClientRects()).some((rect) => {
         const { left, right, top, height } = pageRect(rect)
         return x >= left && x <= right && Math.abs(y - (top + height / 2)) <= lineHeight / 2
       }),

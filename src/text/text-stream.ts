@@ -45,6 +45,7 @@ export function createTextStream({ expand, complete }: TextSource, onChange: () 
     regenerate,
     activity,
     streaming,
+    load,
   }
 
   /**
@@ -138,5 +139,15 @@ export function createTextStream({ expand, complete }: TextSource, onChange: () 
     }
     text = firstWords(text, count)
     if (count === 0) openingWords = 0
+  }
+
+  function load(newText: string, asOpening = false) {
+    if (active) {
+      active.abort()
+      active = undefined
+    }
+    text = newText
+    openingWords = asOpening ? countWords(newText) : 0
+    onChange()
   }
 }
